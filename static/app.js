@@ -68,10 +68,10 @@ async function loadPatientHistory(patientRowId) {
     historyDetail.innerHTML = `<div class="detail-title"><span>Riwayat (${data.checks.length})</span><button type="button" id="close-history" aria-label="Tutup detail riwayat">Tutup</button></div>
       ${data.checks.map((check) => `<article class="check-card">
         <div class="check-date">${formatDate(check.checked_at)}</div>
-        <div class="check-result"><span>${escapeHtml(check.diagnosis)} <span class="demo-pill">DEMO</span></span><span>${Math.round(check.probability * 100)}%</span></div>
+        <div class="check-result"><span>${escapeHtml(check.diagnosis)} ${check.model_status === 'ready' ? '<span class="model-pill">MODEL</span>' : '<span class="demo-pill">DEMO</span>'}</span><span>${Math.round(check.probability * 100)}%</span></div>
         <div class="check-values">Kehamilan ${check.inputs.pregnancies} · Glukosa ${check.inputs.glucose} mg/dL · Tekanan darah ${check.inputs.blood_pressure} mmHg<br>Ketebalan kulit ${check.inputs.skin_thickness} mm · Insulin ${check.inputs.insulin} mu U/mL · BMI ${check.inputs.bmi} kg/m²<br>Pedigree ${check.inputs.diabetes_pedigree_function} · Usia ${check.inputs.age} tahun</div>
       </article>`).join('')}
-      <p class="demo-hint">Seluruh hasil di atas dibuat oleh placeholder demo, bukan model klinis.</p>`;
+      ${data.checks.some((check) => check.model_status !== 'ready') ? '<p class="demo-hint">Riwayat bertanda DEMO dibuat sebelum model terintegrasi; hasil tersebut bukan keluaran model.</p>' : ''}`;
     document.querySelector('#close-history').addEventListener('click', () => {
       activePatientRowId = null;
       historyDetail.hidden = true;

@@ -5,6 +5,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
+import joblib
+import numpy as np
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,13 +16,26 @@ from pydantic import BaseModel, Field
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 DATABASE_PATH = BASE_DIR / "diabetes_history.sqlite3"
+MODEL_PATH = BASE_DIR / "models" / "diabetes_decision_tree_model.joblib"
+API_TO_MODEL_COLUMNS = {
+    "Pregnancies": "pregnancies",
+    "Glucose": "glucose",
+    "BloodPressure": "blood_pressure",
+    "SkinThickness": "skin_thickness",
+    "Insulin": "insulin",
+    "BMI": "bmi",
+    "DiabetesPedigreeFunction": "diabetes_pedigree_function",
+    "Age": "age",
+}
 
 app = FastAPI(
     title="Diabetes Screening API",
-    description="API lokal dengan placeholder untuk integrasi model prediksi diabetes.",
-    version="0.1.0",
+    description="API lokal untuk model Decision Tree diabetes dari notebook.",
+    version="0.2.0",
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+MODEL_BUNDLE: dict | None = None
+MODEL_LOAD_ERROR: str | None = None
 
 
 class PatientInput(BaseModel):
@@ -38,8 +54,8 @@ class PatientInput(BaseModel):
 class PredictionResult(BaseModel):
     diagnosis: Literal["Healthy", "Diabetes"]
     probability: float = Field(ge=0, le=1)
-    model_status: Literal["placeholder"] = "placeholder"
-    model_message: str = "Hasil demo; model prediksi belum diintegrasikan."
+    model_status: Literal["ready"] = "ready"
+    model_message: str = "Prediksi dihitung menggunakan model Decision Tree."
 
 
 def init_database() -> None:
@@ -75,22 +91,66 @@ def init_database() -> None:
         connection.commit()
 
 
+def load_model_bundle() -> None:
+    global MODEL_BUNDLE, MODEL_LOAD_ERROR
+    MODEL_BUNDLE = None
+    MODEL_LOAD_ERROR = None
+    try:
+        if not MODEL_PATH.is_file():
+            raise FileNotFoundError(f"Artefak model tidak ditemukan: {MODEL_PATH}")
+        bundle = joblib.load(MODEL_PATH)
+        required_keys = {"model", "imputer", "feature_names", "invalid_zero_cols", "label_map"}
+        missing_keys = required_keys.difference(bundle) if isinstance(bundle, dict) else required_keys
+        if missing_keys:
+            raise ValueError(f"Bundle model kurang berisi: {', '.join(sorted(missing_keys))}")
+        feature_names = list(bundle["feature_names"])
+        if set(feature_names) != set(API_TO_MODEL_COLUMNS):
+            raise ValueError("Kolom fitur pada model tidak cocok dengan input API.")
+        if not callable(getattr(bundle["model"], "predict", None)):
+            raise ValueError("Artefak tidak memiliki model dengan fungsi predict().")
+        if not callable(getattr(bundle["model"], "predict_proba", None)):
+            raise ValueError("Artefak tidak memiliki model dengan fungsi predict_proba().")
+        MODEL_BUNDLE = bundle
+    except Exception as exc:
+        MODEL_LOAD_ERROR = f"{type(exc).__name__}: {exc}"
+        print(f"Gagal memuat model dari {MODEL_PATH}: {MODEL_LOAD_ERROR}")
+
+
 @app.on_event("startup")
 def startup() -> None:
     init_database()
+    load_model_bundle()
 
 
-def predict_diabetes_placeholder(patient: PatientInput) -> PredictionResult:
-    """Demo only. Replace with the trained model and its preprocessing."""
-    # A transparent, deterministic mock keeps the UI flow usable until a real model is added.
-    score = 0.0
-    score += max(0, patient.glucose - 100) * 0.004
-    score += max(0, patient.bmi - 25) * 0.012
-    score += max(0, patient.age - 30) * 0.003
-    score += max(0, patient.diabetes_pedigree_function - 0.3) * 0.12
-    probability = max(0.08, min(0.92, 0.12 + score))
-    diagnosis = "Diabetes" if probability >= 0.5 else "Healthy"
-    return PredictionResult(diagnosis=diagnosis, probability=round(probability, 4))
+def predict_diabetes(patient: PatientInput) -> PredictionResult:
+    if MODEL_BUNDLE is None:
+        raise HTTPException(status_code=503, detail=f"Model belum siap. {MODEL_LOAD_ERROR or ''}".strip())
+
+    bundle = MODEL_BUNDLE
+    values = patient.model_dump()
+    feature_names = list(bundle["feature_names"])
+    row = {name: values[API_TO_MODEL_COLUMNS[name]] for name in feature_names}
+    features = pd.DataFrame([row], columns=feature_names)
+
+    invalid_zero_cols = list(bundle["invalid_zero_cols"])
+    features[invalid_zero_cols] = features[invalid_zero_cols].replace(0, np.nan)
+    transformed = bundle["imputer"].transform(features)
+    prepared_features = pd.DataFrame(transformed, columns=feature_names)
+
+    model = bundle["model"]
+    predicted_class = int(model.predict(prepared_features)[0])
+    classes = list(model.classes_)
+    try:
+        diabetes_index = classes.index(1)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail="Model tidak memiliki kelas diabetes (label 1).") from exc
+    probability = float(model.predict_proba(prepared_features)[0, diabetes_index])
+    label_map = bundle["label_map"]
+    diagnosis = label_map.get(predicted_class)
+    if diagnosis not in {"Healthy", "Diabetes"}:
+        raise HTTPException(status_code=500, detail="Label hasil model tidak dikenali.")
+
+    return PredictionResult(diagnosis=diagnosis, probability=probability)
 
 
 def serialize_check(row: sqlite3.Row) -> dict:
@@ -119,8 +179,12 @@ def index() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "model_status": "placeholder"}
+def health() -> dict[str, str | None]:
+    return {
+        "status": "ok",
+        "model_status": "ready" if MODEL_BUNDLE is not None else "unavailable",
+        "model_message": "Model berhasil dimuat." if MODEL_BUNDLE is not None else MODEL_LOAD_ERROR,
+    }
 
 
 @app.post("/api/predict")
@@ -130,7 +194,7 @@ def create_prediction(patient: PatientInput) -> dict:
     if not name or not patient_id:
         raise HTTPException(status_code=422, detail="Nama dan ID pasien wajib diisi.")
 
-    result = predict_diabetes_placeholder(patient)
+    result = predict_diabetes(patient)
     checked_at = datetime.now(timezone.utc).isoformat()
     input_values = patient.model_dump(exclude={"name", "patient_id"})
 

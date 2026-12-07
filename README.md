@@ -1,8 +1,8 @@
-# Diabetes Screening (Demo)
+# Diabetes Screening
 
-Aplikasi web lokal untuk memasukkan data pasien, melihat hasil dari placeholder model, dan menyimpan riwayat pemeriksaan pada SQLite lokal.
+Aplikasi web lokal untuk memasukkan data pasien, melihat prediksi model Decision Tree diabetes, dan menyimpan riwayat pemeriksaan pada SQLite lokal.
 
-> **Penting:** Model prediksi yang sebenarnya belum terintegrasi. Hasil saat ini dibuat oleh fungsi demo dan tidak boleh digunakan untuk diagnosis atau keputusan klinis. Ganti fungsi `predict_diabetes_placeholder()` di `app.py` dengan model dan preprocessing yang sudah divalidasi sebelum pemakaian klinis.
+> **Penting:** Prediksi menggunakan artefak model di folder `models`. Model notebook ini bersifat edukasional dan bukan alat diagnosis klinis mandiri.
 
 ## Kebutuhan
 
@@ -29,7 +29,7 @@ Untuk memulai di terminal lain atau setelah komputer dinyalakan ulang, aktifkan 
 ## Endpoint REST
 
 - `GET /api/health` — status API dan status model.
-- `POST /api/predict` — menerima identitas pasien dan 8 pengukuran; menghasilkan respons demo dan menyimpan satu pemeriksaan.
+- `POST /api/predict` — menerima identitas pasien dan 8 pengukuran; menghasilkan prediksi model dan menyimpan satu pemeriksaan.
 - `GET /api/patients` — daftar pasien yang dikelompokkan berdasarkan kombinasi nama + ID.
 - `GET /api/patients/{patient_row_id}/checks` — seluruh input dan hasil pemeriksaan pasien.
 - `GET /docs` — dokumentasi REST interaktif dari FastAPI.
@@ -51,12 +51,13 @@ Contoh body untuk `POST /api/predict`:
 }
 ```
 
-## Integrasi model nanti
+## Integrasi model
 
-`predict_diabetes_placeholder(patient)` di `app.py` adalah titik integrasi model. Ganti isi fungsi tersebut dengan pemanggilan model dan preprocessing yang sama dengan saat training, lalu kembalikan `PredictionResult` berisi `diagnosis` (`Healthy` atau `Diabetes`) serta `probability` antara `0` dan `1`. Endpoint, penyimpanan pemeriksaan, dan frontend sudah memanggil fungsi ini.
+Backend sekarang memuat model dari `models/diabetes_decision_tree_model.joblib` saat server mulai. Bundle tersebut berisi `model`, `imputer`, `feature_names`, `invalid_zero_cols`, dan `label_map`; preprocessing input dilakukan dengan mengganti nol ke NaN pada lima kolom yang ditetapkan notebook, lalu menerapkan imputer hasil training. Hasil prediksi dan probabilitas diabetes disimpan ke riwayat SQLite.
 
-Input mengikuti kolom notebook: `Pregnancies`, `Glucose`, `BloodPressure`, `SkinThickness`, `Insulin`, `BMI`, `DiabetesPedigreeFunction`, dan `Age`. Notebook memperlakukan nilai nol pada glukosa, tekanan darah, ketebalan kulit, insulin, dan BMI sebagai data yang tidak tersedia; terapkan imputasi pelatihan model yang sesuai saat integrasi.
+Dependensi model sudah dicantumkan di `requirements.txt`. Versi scikit-learn dipatok ke `1.8.0`, sama dengan versi pembuat artefak, agar format model cocok. Setelah menambah atau mengganti artefak model, pasang dependensi dengan `python -m pip install -r requirements.txt`, lalu mulai ulang server. Periksa `GET /api/health`; nilai `model_status` harus `ready`. Jika file tidak ditemukan atau bundle tidak cocok, endpoint prediksi akan menampilkan pesan model belum siap.
 
+Riwayat dari pemeriksaan lama yang berstatus `placeholder` tetap ditandai `DEMO`; pemeriksaan baru memakai status `ready` dan badge `MODEL`. Model notebook ini bersifat edukasional, bukan alat diagnosis klinis mandiri.
 ## Penyimpanan
 
 Database dibuat otomatis di `diabetes_history.sqlite3` pada folder proyek setelah server mulai. Satu pasien diidentifikasi dengan kombinasi nama dan ID. Untuk menghapus semua data lokal, hentikan server dan hapus file database tersebut.
