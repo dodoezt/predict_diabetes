@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f8f7">
+  <title>Diabetes Screening</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Diabetes Screening, beranda">
+      <span class="brand-mark" aria-hidden="true">+</span>
+      <span><strong>Diabetes Screening</strong><small>Alat bantu pencatatan pemeriksaan</small></span>
+    </a>
+    <span class="local-badge"><span></span> Lokal</span>
+  </header>
+
+  <main class="layout">
+    <section class="main-column" aria-labelledby="form-title">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">PEMERIKSAAN BARU</p>
+          <h1 id="form-title">Data pasien</h1>
+          <p class="muted">Masukkan identitas dan data pemeriksaan untuk memulai.</p>
+        </div>
+        <button class="button button-secondary" id="random-fill" type="button">Isi contoh acak</button>
+      </div>
+
+      <div class="notice" role="note">
+        <span class="notice-icon" aria-hidden="true">i</span>
+        <p><strong>Mode demo.</strong> Hasil saat ini berasal dari placeholder, bukan model klinis dan bukan diagnosis. Ganti fungsi model di backend sebelum penggunaan klinis.</p>
+      </div>
+
+      <form id="patient-form">
+        <section class="form-section" aria-labelledby="identity-title">
+          <div class="section-heading"><span class="step-number">1</span><div><h2 id="identity-title">Identitas pasien</h2><p>Riwayat dikelompokkan berdasarkan nama dan ID pasien.</p></div></div>
+          <div class="field-grid identity-grid">
+            <label class="field"><span>Nama lengkap <b>*</b></span><input name="name" autocomplete="name" placeholder="Contoh: Siti Rahmawati" required maxlength="120"></label>
+            <label class="field"><span>ID pasien <b>*</b></span><input name="patient_id" placeholder="Contoh: RM-00125" required maxlength="64"></label>
+          </div>
+        </section>
+
+        <section class="form-section" aria-labelledby="measure-title">
+          <div class="section-heading"><span class="step-number">2</span><div><h2 id="measure-title">Data pemeriksaan</h2><p>Nilai nol dapat dipakai untuk menandai data yang tidak tersedia pada kolom tertentu.</p></div></div>
+          <div class="field-grid">
+            <label class="field"><span>Jumlah kehamilan <small>kali</small></span><input name="pregnancies" type="number" min="0" max="30" step="1" value="0" required></label>
+            <label class="field"><span>Glukosa <small>mg/dL</small></span><input name="glucose" type="number" min="0" max="500" step="any" placeholder="Contoh: 110" required></label>
+            <label class="field"><span>Tekanan darah diastolik <small>mmHg</small></span><input name="blood_pressure" type="number" min="0" max="300" step="any" placeholder="Contoh: 72" required></label>
+            <label class="field"><span>Ketebalan kulit <small>mm</small></span><input name="skin_thickness" type="number" min="0" max="150" step="any" placeholder="Contoh: 24" required></label>
+            <label class="field"><span>Insulin <small>mu U/mL</small></span><input name="insulin" type="number" min="0" max="3000" step="any" placeholder="Contoh: 85" required></label>
+            <label class="field"><span>BMI <small>kg/m²</small></span><input name="bmi" type="number" min="0" max="100" step="any" placeholder="Contoh: 27.5" required></label>
+            <label class="field"><span>Diabetes pedigree function <small>skor</small></span><input name="diabetes_pedigree_function" type="number" min="0" max="10" step="any" placeholder="Contoh: 0.35" required></label>
+            <label class="field"><span>Usia <small>tahun</small></span><input name="age" type="number" min="1" max="120" step="1" placeholder="Contoh: 42" required></label>
+          </div>
+          <p class="form-error" id="form-error" role="alert" hidden></p>
+          <div class="form-actions"><span class="required-note"><b>*</b> Wajib diisi</span><button class="button button-primary" id="submit-button" type="submit">Simpan &amp; lihat hasil <span aria-hidden="true">→</span></button></div>
+        </section>
+      </form>
+
+      <section class="result-card" id="result-card" aria-live="polite" hidden>
+        <div class="result-heading"><div><p class="eyebrow">HASIL PEMERIKSAAN <span class="demo-pill">DEMO</span></p><h2 id="result-diagnosis">—</h2></div><div class="probability"><strong id="result-probability">—</strong><span>probabilitas demo</span></div></div>
+        <div class="probability-track"><span id="probability-bar"></span></div>
+        <p class="result-footnote" id="result-note"></p>
+      </section>
+    </section>
+
+    <aside class="history-column" aria-labelledby="history-title">
+      <div class="history-heading"><div><p class="eyebrow">CATATAN LOKAL</p><h2 id="history-title">Riwayat pasien</h2></div><span class="count-badge" id="patient-count">0</span></div>
+      <label class="search-box"><span aria-hidden="true">⌕</span><input id="history-search" type="search" placeholder="Cari nama atau ID..." aria-label="Cari nama atau ID pasien"></label>
+      <div class="patient-list" id="patient-list"><div class="empty-state"><span aria-hidden="true">▤</span><p>Belum ada pemeriksaan</p><small>Riwayat akan tampil di sini setelah pemeriksaan disimpan.</small></div></div>
+      <div class="history-detail" id="history-detail" hidden></div>
+      <p class="storage-note"><span aria-hidden="true">▣</span> Data tersimpan di SQLite lokal pada komputer ini.</p>
+    </aside>
+  </main>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
